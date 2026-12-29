@@ -1,11 +1,11 @@
 document.addEventListener('DOMContentLoaded', () => {
-    // Fade in body once fonts are ready, with a fallback timeout for slow connections
+    // Fade in body once fonts are ready, with a short fallback for slow connections
     const revealBody = () => {
-        if (document.body.classList.contains('loaded')) return;
-        document.body.classList.add('loaded');
-        setTimeout(() => document.body.classList.add('settled'), 950);
+        if (!document.body.classList.contains('loaded')) {
+            document.body.classList.add('loaded');
+        }
     };
-    const revealTimer = setTimeout(revealBody, 400);
+    const revealTimer = setTimeout(revealBody, 350);
     if (document.fonts && document.fonts.ready) {
         document.fonts.ready.then(() => {
             clearTimeout(revealTimer);
@@ -23,18 +23,23 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!ctx) return;
 
     const BG_COLOR = '#0a0a0a';
-    const LINE_COLOR = '#202020'; // Subtle, clearly visible topographic lines over #0a0a0a without alpha compositing
-    const MAX_DPR = 1.5;
-    const SPACING_X = 40;
-    const SPACING_Y = 40;
+    const LINE_COLOR = '#202020';
+    const SPACING_X = 56;
+    const SPACING_Y = 42;
     const SMALL_RADIUS = 120;
     const SMALL_RADIUS_SQ = SMALL_RADIUS * SMALL_RADIUS;
+    const INV_SMALL_RADIUS_SQ = 1 / SMALL_RADIUS_SQ;
     const REPULSION_FORCE = 100;
     const SMALL_FORCE_SCALE = (REPULSION_FORCE * 0.4) / 25;
-    const MAX_IDLE_DISTURBANCES = 5;
+    const MAX_IDLE_DISTURBANCES = 2;
+    const IDLE_DELAY_MS = 90;
     const ANGLE = -Math.PI / 7;
     const COS_A = Math.cos(ANGLE);
     const SIN_A = Math.sin(ANGLE);
+
+    // Cap frame rate: ~60fps during interaction, ~30fps when idle (avoids 120fps burn on ProMotion)
+    const ACTIVE_FRAME_MS = 1000 / 60;
+    const IDLE_FRAME_MS = 1000 / 30;
 
     const prefersReducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -49,8 +54,6 @@ document.addEventListener('DOMContentLoaded', () => {
     let linesCount = 0;
     let pointsCount = 0;
     let offsetY = 0;
-    let cx = 0;
-    let cy = 0;
 
     // Precomputed per-column arrays to avoid trig/rotations inside the inner loop
     let rotX_x = new Float32Array(0);
@@ -68,20 +71,18 @@ document.addEventListener('DOMContentLoaded', () => {
         width = nextWidth;
         height = nextHeight;
 
-        const dpr = Math.min(window.devicePixelRatio || 1, MAX_DPR);
-        canvas.width = Math.round(width * dpr);
-        canvas.height = Math.round(height * dpr);
-        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        // 1x DPR for subtle background lines keeps GPU fill & compositing minimal
+        canvas.width = width;
+        canvas.height = height;
 
-        // Minimal buffer (+6 cells = 240px) covers max wave amplitude (75px) without excessive off-screen geometry
         const diag = Math.hypot(width, height);
-        linesCount = Math.ceil(diag / SPACING_Y) + 6;
-        pointsCount = Math.ceil(diag / SPACING_X) + 6;
+        linesCount = Math.ceil(diag / SPACING_Y) + 4;
+        pointsCount = Math.ceil(diag / SPACING_X) + 4;
 
         const offsetX = (pointsCount * SPACING_X) * 0.5;
         offsetY = (linesCount * SPACING_Y) * 0.5;
-        cx = width * 0.5;
-        cy = height * 0.5;
+        const cx = width * 0.5;
+        const cy = height * 0.5;
 
         rotX_x = new Float32Array(pointsCount);
         rotX_y = new Float32Array(pointsCount);
@@ -124,43 +125,32 @@ document.addEventListener('DOMContentLoaded', () => {
     let mouseX = -1000;
     let mouseY = -1000;
     let pointerActive = false;
+    let lastMoveTime = 0;
+    let idleSpawned = false;
 
     const idleDisturbances = [];
-    let idleTimer = 0;
 
+    // Zero-allocation, zero-timer pointer handler
     function handleMove(clientX, clientY) {
         mouseX = clientX;
         mouseY = clientY;
         pointerActive = true;
+        lastMoveTime = performance.now();
+        idleSpawned = false;
 
         for (let i = 0; i < idleDisturbances.length; i++) {
             idleDisturbances[i].growing = false;
         }
-
-        clearTimeout(idleTimer);
-        idleTimer = setTimeout(() => {
-            if (!pointerActive) return;
-            if (idleDisturbances.length >= MAX_IDLE_DISTURBANCES) {
-                idleDisturbances.shift();
-            }
-            idleDisturbances.push({
-                x: mouseX,
-                y: mouseY,
-                radius: SMALL_RADIUS,
-                force: 0,
-                growing: true
-            });
-        }, 80);
     }
 
     function handleEnd() {
         pointerActive = false;
+        idleSpawned = true;
         mouseX = -1000;
         mouseY = -1000;
         for (let i = 0; i < idleDisturbances.length; i++) {
             idleDisturbances[i].growing = false;
         }
-        clearTimeout(idleTimer);
     }
 
     if (!prefersReducedMotion) {
@@ -184,6 +174,21 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function renderFrame(time, dtNorm) {
+        // Spawn an idle ripple once pointer pauses, without setTimeout churn
+        if (pointerActive && !idleSpawned && (time - lastMoveTime) >= IDLE_DELAY_MS) {
+            idleSpawned = true;
+            if (idleDisturbances.length >= MAX_IDLE_DISTURBANCES) {
+                idleDisturbances.shift();
+            }
+            idleDisturbances.push({
+                x: mouseX,
+                y: mouseY,
+                radius: SMALL_RADIUS,
+                force: 0,
+                growing: true
+            });
+        }
+
         ctx.fillStyle = BG_COLOR;
         ctx.fillRect(0, 0, width, height);
 
@@ -196,12 +201,11 @@ document.addEventListener('DOMContentLoaded', () => {
         const growAlpha = 1 - Math.pow(0.96, dtNorm);
         const shrinkAlpha = 1 - Math.pow(0.88, dtNorm);
 
-        // Animate idle disturbances with framerate-independent easing
         for (let i = idleDisturbances.length - 1; i >= 0; i--) {
             const d = idleDisturbances[i];
             if (d.growing) {
-                d.radius += (400 - d.radius) * growAlpha;
-                d.force += (REPULSION_FORCE * 1.5 - d.force) * growAlpha;
+                d.radius += (360 - d.radius) * growAlpha;
+                d.force += (REPULSION_FORCE * 1.4 - d.force) * growAlpha;
             } else {
                 d.radius += (0 - d.radius) * shrinkAlpha;
                 d.force += (0 - d.force) * shrinkAlpha;
@@ -215,13 +219,17 @@ document.addEventListener('DOMContentLoaded', () => {
         const distCount = idleDisturbances.length;
         const hasInteraction = pointerActive || distCount > 0;
 
-        // Batch all contour lines into a single path and stroke once per frame
+        // Viewport culling bounds (padded so displaced lines never pop at edges)
+        const minX = -160;
+        const maxX = width + 160;
+        const minY = -160;
+        const maxY = height + 160;
+
         ctx.beginPath();
 
         for (let i = 0; i < linesCount; i++) {
             const baseY = i * SPACING_Y - offsetY;
 
-            // Compute line-level trig once per line instead of per point
             const phase1 = i * 0.4 + t;
             const sinI1 = Math.sin(phase1);
             const cosI1 = Math.cos(phase1);
@@ -230,15 +238,21 @@ document.addEventListener('DOMContentLoaded', () => {
             const sinI2 = Math.sin(phase2);
             const cosI2 = Math.cos(phase2);
 
+            let drawing = false;
+
             for (let j = 0; j < pointsCount; j++) {
-                // sin(a + b) = sin(a)cos(b) + cos(a)sin(b)
-                // cos(a + b) = cos(a)cos(b) - sin(a)sin(b)
                 const oy = baseY
                     + (sinX1[j] * cosI1 + cosX1[j] * sinI1) * 30
                     + (cosX2[j] * cosI2 - sinX2[j] * sinI2) * 45;
 
                 let x = rotX_x[j] - oy * SIN_A;
                 let y = rotX_y[j] + oy * COS_A;
+
+                // Skip off-screen vertices to avoid wasted math and stroking
+                if (x < minX || x > maxX || y < minY || y > maxY) {
+                    drawing = false;
+                    continue;
+                }
 
                 if (hasInteraction) {
                     let totalDX = 0;
@@ -251,9 +265,9 @@ document.addEventListener('DOMContentLoaded', () => {
                             if (mdy > -SMALL_RADIUS && mdy < SMALL_RADIUS) {
                                 const distSq = mdx * mdx + mdy * mdy;
                                 if (distSq < SMALL_RADIUS_SQ) {
-                                    const dist = Math.sqrt(distSq);
-                                    const ease = 1 - dist / SMALL_RADIUS;
-                                    const pushStrength = ease * ease * ease * SMALL_FORCE_SCALE;
+                                    // Smooth squared falloff without Math.sqrt
+                                    const ease = 1 - distSq * INV_SMALL_RADIUS_SQ;
+                                    const pushStrength = ease * ease * SMALL_FORCE_SCALE;
                                     totalDX += mdx * pushStrength;
                                     totalDY += mdy * pushStrength;
                                 }
@@ -268,11 +282,11 @@ document.addEventListener('DOMContentLoaded', () => {
                         if (idx > -r && idx < r) {
                             const idy = y - d.y;
                             if (idy > -r && idy < r) {
+                                const rSq = r * r;
                                 const distSq = idx * idx + idy * idy;
-                                if (distSq < r * r) {
-                                    const dist = Math.sqrt(distSq);
-                                    const ease = 1 - dist / r;
-                                    const pushStrength = ease * ease * ease * (d.force * 0.04);
+                                if (distSq < rSq) {
+                                    const ease = 1 - distSq / rSq;
+                                    const pushStrength = ease * ease * (d.force * 0.04);
                                     totalDX += idx * pushStrength;
                                     totalDY += idy * pushStrength;
                                 }
@@ -284,8 +298,9 @@ document.addEventListener('DOMContentLoaded', () => {
                     y += totalDY;
                 }
 
-                if (j === 0) {
+                if (!drawing) {
                     ctx.moveTo(x, y);
+                    drawing = true;
                 } else {
                     ctx.lineTo(x, y);
                 }
@@ -296,22 +311,29 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     let rafId = 0;
-    let lastTime = 0;
+    let lastRenderTime = 0;
 
     function loop(time) {
         if (document.hidden) {
             rafId = 0;
             return;
         }
-        const dt = lastTime ? Math.min(time - lastTime, 50) : 16.67;
-        lastTime = time;
-        renderFrame(time, dt / 16.67);
+
+        const isActive = pointerActive || idleDisturbances.length > 0;
+        const minInterval = isActive ? ACTIVE_FRAME_MS : IDLE_FRAME_MS;
+
+        if (!lastRenderTime || (time - lastRenderTime) >= minInterval) {
+            const dt = lastRenderTime ? Math.min(time - lastRenderTime, 64) : 16.67;
+            lastRenderTime = time;
+            renderFrame(time, dt / 16.67);
+        }
+
         rafId = requestAnimationFrame(loop);
     }
 
     function start() {
         if (!rafId && !prefersReducedMotion && !document.hidden) {
-            lastTime = 0;
+            lastRenderTime = 0;
             rafId = requestAnimationFrame(loop);
         }
     }
