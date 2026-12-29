@@ -160,8 +160,13 @@ document.addEventListener('DOMContentLoaded', () => {
     let mouseX = -1000;
     let mouseY = -1000;
     let pointerActive = false;
+    let pointerWeight = 0;
+    let unfocusTime = 0;
     let lastMoveTime = 0;
     let idleSpawned = false;
+
+    const UNFOCUS_BUFFER_MS = 450;
+    const MOVE_RELEASE_BUFFER_MS = 200;
 
     // Mobile gyro rolling state (marble physics driven by phone tilt, only where no permission prompt is needed)
     let gyroActive = false;
@@ -227,10 +232,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // Zero-allocation, zero-timer pointer handler
     function handleMove(clientX, clientY) {
+        const now = performance.now();
         mouseX = clientX;
         mouseY = clientY;
         pointerActive = true;
-        lastMoveTime = performance.now();
+        lastMoveTime = now;
         idleSpawned = false;
 
         if (gyroActive) {
@@ -241,17 +247,23 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         for (let i = 0; i < idleDisturbances.length; i++) {
-            idleDisturbances[i].growing = false;
+            const d = idleDisturbances[i];
+            if (d.growing) {
+                d.growing = false;
+                d.holdUntil = now + MOVE_RELEASE_BUFFER_MS;
+            }
         }
     }
 
     function handleEnd() {
+        const now = performance.now();
         pointerActive = false;
+        unfocusTime = now;
         idleSpawned = true;
-        mouseX = -1000;
-        mouseY = -1000;
         for (let i = 0; i < idleDisturbances.length; i++) {
-            idleDisturbances[i].growing = false;
+            const d = idleDisturbances[i];
+            d.growing = false;
+            d.holdUntil = Math.max(d.holdUntil || 0, now + UNFOCUS_BUFFER_MS);
         }
     }
 
@@ -287,8 +299,20 @@ document.addEventListener('DOMContentLoaded', () => {
                 y: mouseY,
                 radius: SMALL_RADIUS,
                 force: 0,
-                growing: true
+                growing: true,
+                holdUntil: 0
             });
+        }
+
+        // Smoothly ease cursor ripple in, hold during unfocus buffer, then dissolve gracefully
+        if (pointerActive) {
+            const enterAlpha = 1 - Math.pow(0.8, dtNorm);
+            pointerWeight += (1 - pointerWeight) * enterAlpha;
+        } else if (pointerWeight > 0 && (time - unfocusTime) >= UNFOCUS_BUFFER_MS) {
+            pointerWeight *= Math.pow(0.94, dtNorm);
+            if (pointerWeight < 0.005) {
+                pointerWeight = 0;
+            }
         }
 
         ctx.fillStyle = BG_COLOR;
@@ -301,28 +325,31 @@ document.addEventListener('DOMContentLoaded', () => {
 
         const t = time * 0.0005;
         const growAlpha = 1 - Math.pow(0.96, dtNorm);
-        const shrinkAlpha = 1 - Math.pow(0.88, dtNorm);
+        const forceDecay = Math.pow(0.945, dtNorm);
+        const radiusDecay = Math.pow(0.972, dtNorm);
 
         for (let i = idleDisturbances.length - 1; i >= 0; i--) {
             const d = idleDisturbances[i];
             if (d.growing) {
                 d.radius += (175 - d.radius) * growAlpha;
                 d.force += (REPULSION_FORCE * 1.1 - d.force) * growAlpha;
-            } else {
-                d.radius += (0 - d.radius) * shrinkAlpha;
-                d.force += (0 - d.force) * shrinkAlpha;
+            } else if (time >= (d.holdUntil || 0)) {
+                d.force *= forceDecay;
+                d.radius *= radiusDecay;
 
-                if (d.radius < 5 || d.force < 1) {
+                if (d.radius < 8 || d.force < 0.25) {
                     idleDisturbances.splice(i, 1);
                 }
             }
         }
 
         const distCount = idleDisturbances.length;
+        const hasPointerRipple = pointerWeight > 0.005;
         // On touch devices without an active finger: use rolling gyro if available, else gentle ambient drift
         const useGyro = isTouchOnly && gyroActive && !pointerActive;
-        const useAmbient = isTouchOnly && !gyroActive && !pointerActive && distCount === 0;
-        const hasInteraction = pointerActive || distCount > 0 || useGyro || useAmbient;
+        const useAmbient = isTouchOnly && !gyroActive && !hasPointerRipple && distCount === 0;
+        const hasInteraction = hasPointerRipple || distCount > 0 || useGyro || useAmbient;
+        const pointerForceScale = SMALL_FORCE_SCALE * pointerWeight;
         const ambientRadius = 125;
         const ambientRadiusSq = ambientRadius * ambientRadius;
         const invAmbientRadiusSq = 1 / ambientRadiusSq;
@@ -409,7 +436,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     let totalDX = 0;
                     let totalDY = 0;
 
-                    if (pointerActive) {
+                    if (hasPointerRipple) {
                         const mdx = x - mouseX;
                         if (mdx > -SMALL_RADIUS && mdx < SMALL_RADIUS) {
                             const mdy = y - mouseY;
@@ -418,7 +445,7 @@ document.addEventListener('DOMContentLoaded', () => {
                                 if (distSq < SMALL_RADIUS_SQ) {
                                     // Smooth squared falloff without Math.sqrt
                                     const ease = 1 - distSq * INV_SMALL_RADIUS_SQ;
-                                    const pushStrength = ease * ease * SMALL_FORCE_SCALE;
+                                    const pushStrength = ease * ease * pointerForceScale;
                                     totalDX += mdx * pushStrength;
                                     totalDY += mdy * pushStrength;
                                 }
@@ -493,7 +520,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         const gyroMoving = gyroActive && (Math.abs(rollVX) > 0.15 || Math.abs(rollVY) > 0.15 || tiltX !== 0 || tiltY !== 0);
-        const isActive = pointerActive || idleDisturbances.length > 0 || gyroMoving;
+        const isActive = pointerActive || pointerWeight > 0.005 || idleDisturbances.length > 0 || gyroMoving;
         const minInterval = isActive ? ACTIVE_FRAME_MS : IDLE_FRAME_MS;
 
         if (!lastRenderTime || (time - lastRenderTime) >= minInterval) {
