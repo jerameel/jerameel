@@ -29,12 +29,12 @@ body {
     background-color: transparent;
     color: var(--text-main);
     font-family: var(--font-mono);
-    line-height: 1.6;
+    line-height: 1.55;
     display: flex;
     flex-direction: column;
     min-height: 100vh;
     min-height: 100dvh;
-    padding: 56px 24px;
+    padding: 32px 24px;
     overflow-x: hidden;
 }
 
@@ -44,6 +44,20 @@ body {
     max-width: 760px;
     width: 100%;
     margin: auto;
+}
+
+/* Lock to single fixed viewport height on desktop screens tall enough to fit everything cleanly */
+@media (min-width: 768px) and (min-height: 680px) {
+    html,
+    body {
+        height: 100vh;
+        height: 100dvh;
+        overflow: hidden;
+    }
+
+    .container {
+        max-height: 100%;
+    }
 }
 
 /* Staggered Entrance Choreography */
@@ -69,15 +83,15 @@ body.loaded .reveal {
 
 /* Header */
 .profile-header {
-    margin-bottom: 52px;
+    margin-bottom: 28px;
 }
 
 .name {
-    font-size: clamp(1.8rem, 6vw, 3rem);
+    font-size: clamp(1.75rem, 4.5vw, 2.55rem);
     font-weight: 700;
     line-height: 1.15;
     letter-spacing: 2px;
-    margin-bottom: 12px;
+    margin-bottom: 10px;
     overflow-wrap: break-word;
 }
 
@@ -85,11 +99,11 @@ body.loaded .reveal {
     display: inline-flex;
     align-items: flex-start;
     gap: 10px;
-    font-size: clamp(0.78rem, 2.2vw, 0.95rem);
+    font-size: clamp(0.78rem, 2vw, 0.92rem);
     color: var(--accent);
     letter-spacing: 1px;
     line-height: 1.5;
-    margin-bottom: 18px;
+    margin-bottom: 12px;
 }
 
 .status-dot {
@@ -115,10 +129,10 @@ body.loaded .reveal {
 }
 
 .bio {
-    font-size: clamp(0.88rem, 2vw, 0.98rem);
+    font-size: clamp(0.84rem, 1.8vw, 0.92rem);
     color: var(--text-secondary);
-    max-width: 60ch;
-    line-height: 1.7;
+    max-width: 62ch;
+    line-height: 1.6;
 }
 
 /* Section Headers with Animated Divider */
@@ -126,7 +140,7 @@ body.loaded .reveal {
     display: flex;
     align-items: center;
     gap: 16px;
-    margin-bottom: 24px;
+    margin-bottom: 14px;
 }
 
 .section-label {
@@ -152,18 +166,18 @@ body.loaded .section-line {
 
 /* Focus Section */
 .focus-section {
-    margin-bottom: 52px;
+    margin-bottom: 28px;
 }
 
 .focus-list {
     display: flex;
     flex-direction: column;
-    gap: 16px;
+    gap: 12px;
 }
 
 .focus-item {
     position: relative;
-    padding: 22px 24px;
+    padding: 16px 20px;
     background-color: var(--surface);
     border: 1px solid var(--border);
     border-radius: 4px;
@@ -268,10 +282,10 @@ body.loaded .section-line {
 }
 
 .focus-desc {
-    font-size: 0.86rem;
+    font-size: 0.83rem;
     color: var(--text-secondary);
-    line-height: 1.65;
-    margin-bottom: 14px;
+    line-height: 1.55;
+    margin-bottom: 11px;
 }
 
 .tag-list {
