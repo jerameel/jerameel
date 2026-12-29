@@ -188,14 +188,56 @@ body.loaded .section-line {
     transition: transform 0.18s var(--ease-out-expo);
 }
 
-.focus-item:hover {
+.focus-item.is-active {
     background-color: var(--surface-hover);
     border-color: var(--border-hover);
     transform: translateY(-2px);
 }
 
-.focus-item:hover::before {
+.focus-item.is-active::before {
     transform: scaleY(1);
+}
+
+.focus-item.is-active .focus-index {
+    color: var(--accent);
+}
+
+.focus-item.is-active .icon {
+    color: var(--accent);
+    transform: scale(1.08);
+}
+
+.focus-item.is-active .tag-list li {
+    color: var(--text-main);
+    border-color: rgba(0, 255, 102, 0.22);
+    background-color: var(--accent-dim);
+}
+
+@media (hover: hover) {
+    .focus-item:hover {
+        background-color: var(--surface-hover);
+        border-color: var(--border-hover);
+        transform: translateY(-2px);
+    }
+
+    .focus-item:hover::before {
+        transform: scaleY(1);
+    }
+
+    .focus-item:hover .focus-index {
+        color: var(--accent);
+    }
+
+    .focus-item:hover .icon {
+        color: var(--accent);
+        transform: scale(1.08);
+    }
+
+    .focus-item:hover .tag-list li {
+        color: var(--text-main);
+        border-color: rgba(0, 255, 102, 0.22);
+        background-color: var(--accent-dim);
+    }
 }
 
 .focus-head {
@@ -212,10 +254,6 @@ body.loaded .section-line {
     transition: color 0.25s ease;
 }
 
-.focus-item:hover .focus-index {
-    color: var(--accent);
-}
-
 .focus-item h3 {
     font-size: 0.95rem;
     color: var(--text-main);
@@ -227,11 +265,6 @@ body.loaded .section-line {
 .focus-item .icon {
     color: var(--text-muted);
     transition: color 0.25s ease, transform 0.3s var(--ease-out-expo);
-}
-
-.focus-item:hover .icon {
-    color: var(--accent);
-    transform: scale(1.08);
 }
 
 .focus-desc {
@@ -256,12 +289,6 @@ body.loaded .section-line {
     border-radius: 3px;
     letter-spacing: 0.4px;
     transition: color 0.25s ease, border-color 0.25s ease, background-color 0.25s ease;
-}
-
-.focus-item:hover .tag-list li {
-    color: var(--text-main);
-    border-color: rgba(0, 255, 102, 0.22);
-    background-color: var(--accent-dim);
 }
 
 /* Footer Links */

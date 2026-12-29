@@ -42,6 +42,41 @@ document.addEventListener('DOMContentLoaded', () => {
     const IDLE_FRAME_MS = 1000 / 30;
 
     const prefersReducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const isTouchOnly = window.matchMedia && window.matchMedia('(hover: none)').matches;
+
+    // On touch devices (no hover), auto-highlight the focus card near viewport center as you scroll
+    if (isTouchOnly && 'IntersectionObserver' in window) {
+        const cards = Array.from(document.querySelectorAll('.focus-item'));
+        if (cards.length > 0) {
+            const ratios = new Map();
+            const setActiveCard = () => {
+                let bestCard = null;
+                let bestRatio = 0;
+                for (const card of cards) {
+                    const r = ratios.get(card) || 0;
+                    if (r > bestRatio) {
+                        bestRatio = r;
+                        bestCard = card;
+                    }
+                }
+                for (const card of cards) {
+                    card.classList.toggle('is-active', card === bestCard && bestRatio > 0);
+                }
+            };
+
+            const observer = new IntersectionObserver((entries) => {
+                for (const entry of entries) {
+                    ratios.set(entry.target, entry.isIntersecting ? entry.intersectionRatio : 0);
+                }
+                setActiveCard();
+            }, {
+                rootMargin: '-28% 0px -28% 0px',
+                threshold: [0, 0.25, 0.5, 0.75, 1]
+            });
+
+            cards.forEach((card) => observer.observe(card));
+        }
+    }
 
     // Randomize topography shape on each load
     const rOffset1 = Math.random() * 1000;
@@ -217,7 +252,15 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         const distCount = idleDisturbances.length;
-        const hasInteraction = pointerActive || distCount > 0;
+        // On touch devices without an active finger, run a gentle ambient drifting ripple
+        const useAmbient = isTouchOnly && !pointerActive && distCount === 0;
+        const hasInteraction = pointerActive || distCount > 0 || useAmbient;
+        const ambientRadius = 125;
+        const ambientRadiusSq = ambientRadius * ambientRadius;
+        const invAmbientRadiusSq = 1 / ambientRadiusSq;
+        const ambientForceScale = 1.6;
+        const ambientX = useAmbient ? width * (0.5 + Math.sin(t * 1.1) * 0.34) : -1000;
+        const ambientY = useAmbient ? height * (0.5 + Math.cos(t * 0.85) * 0.3) : -1000;
 
         // Viewport culling bounds (padded so displaced lines never pop at edges)
         const minX = -160;
@@ -289,6 +332,22 @@ document.addEventListener('DOMContentLoaded', () => {
                                     const pushStrength = ease * ease * (d.force * 0.04);
                                     totalDX += idx * pushStrength;
                                     totalDY += idy * pushStrength;
+                                }
+                            }
+                        }
+                    }
+
+                    if (useAmbient) {
+                        const adx = x - ambientX;
+                        if (adx > -ambientRadius && adx < ambientRadius) {
+                            const ady = y - ambientY;
+                            if (ady > -ambientRadius && ady < ambientRadius) {
+                                const distSq = adx * adx + ady * ady;
+                                if (distSq < ambientRadiusSq) {
+                                    const ease = 1 - distSq * invAmbientRadiusSq;
+                                    const pushStrength = ease * ease * ambientForceScale;
+                                    totalDX += adx * pushStrength;
+                                    totalDY += ady * pushStrength;
                                 }
                             }
                         }
