@@ -168,66 +168,6 @@ document.addEventListener('DOMContentLoaded', () => {
     const UNFOCUS_BUFFER_MS = 450;
     const MOVE_RELEASE_BUFFER_MS = 200;
 
-    // Mobile gyro rolling state (marble physics driven by phone tilt, only where no permission prompt is needed)
-    let gyroActive = false;
-    let baseBeta = null;
-    let baseGamma = null;
-    let tiltX = 0;
-    let tiltY = 0;
-    let rollX = 0;
-    let rollY = 0;
-    let rollVX = 0;
-    let rollVY = 0;
-
-    function handleDeviceOrientation(e) {
-        if (typeof e.beta !== 'number' || typeof e.gamma !== 'number') return;
-
-        // Account for portrait vs landscape screen rotation
-        const orient = (window.screen && window.screen.orientation && window.screen.orientation.angle) || window.orientation || 0;
-        let rawX = e.gamma;
-        let rawY = e.beta;
-        if (orient === 90) {
-            rawX = e.beta;
-            rawY = -e.gamma;
-        } else if (orient === -90 || orient === 270) {
-            rawX = -e.beta;
-            rawY = e.gamma;
-        } else if (orient === 180) {
-            rawX = -e.gamma;
-            rawY = -e.beta;
-        }
-
-        if (baseBeta === null || baseGamma === null) {
-            baseGamma = rawX;
-            baseBeta = rawY;
-            rollX = width * 0.5;
-            rollY = height * 0.5;
-        }
-
-        // Clamp relative tilt to +-35 deg for comfortable one-handed rolling
-        const dx = Math.max(-35, Math.min(35, rawX - baseGamma));
-        const dy = Math.max(-35, Math.min(35, rawY - baseBeta));
-
-        // Gently adapt neutral holding angle over time so it stays natural if posture shifts
-        baseGamma += (rawX - baseGamma) * 0.005;
-        baseBeta += (rawY - baseBeta) * 0.005;
-
-        // Deadzone of 1.5 deg prevents micro-jitter when held still
-        tiltX = Math.abs(dx) > 1.5 ? dx / 35 : 0;
-        tiltY = Math.abs(dy) > 1.5 ? dy / 35 : 0;
-        gyroActive = true;
-    }
-
-    // Only attach gyro when no permission prompt is required (skips iOS Safari; iOS uses ambient drift silently)
-    if (
-        isTouchOnly &&
-        !prefersReducedMotion &&
-        typeof DeviceOrientationEvent !== 'undefined' &&
-        typeof DeviceOrientationEvent.requestPermission !== 'function'
-    ) {
-        window.addEventListener('deviceorientation', handleDeviceOrientation, { passive: true });
-    }
-
     const idleDisturbances = [];
 
     // Zero-allocation, zero-timer pointer handler
@@ -238,13 +178,6 @@ document.addEventListener('DOMContentLoaded', () => {
         pointerActive = true;
         lastMoveTime = now;
         idleSpawned = false;
-
-        if (gyroActive) {
-            rollX = clientX;
-            rollY = clientY;
-            rollVX = 0;
-            rollVY = 0;
-        }
 
         for (let i = 0; i < idleDisturbances.length; i++) {
             const d = idleDisturbances[i];
@@ -330,52 +263,16 @@ document.addEventListener('DOMContentLoaded', () => {
 
         const distCount = idleDisturbances.length;
         const hasPointerRipple = pointerWeight > 0.005;
-        // On touch devices without an active finger: use rolling gyro if available, else gentle ambient drift
-        const useGyro = isTouchOnly && gyroActive && !pointerActive;
-        const useAmbient = isTouchOnly && !gyroActive && !hasPointerRipple && distCount === 0;
-        const hasInteraction = hasPointerRipple || distCount > 0 || useGyro || useAmbient;
+        // On touch devices, run a gentle ambient drifting ripple
+        const useAmbient = isTouchOnly;
+        const hasInteraction = hasPointerRipple || distCount > 0 || useAmbient;
         const pointerForceScale = SMALL_FORCE_SCALE * pointerWeight;
         const ambientRadius = 125;
         const ambientRadiusSq = ambientRadius * ambientRadius;
         const invAmbientRadiusSq = 1 / ambientRadiusSq;
         const ambientForceScale = 1.6;
-
-        let ambientX = -1000;
-        let ambientY = -1000;
-
-        if (useGyro) {
-            // Marble-like rolling physics: tilt accelerates, friction damps, edges cushion softly
-            const accel = 1.15 * dtNorm;
-            const damping = Math.pow(0.91, dtNorm);
-            rollVX = (rollVX + tiltX * accel) * damping;
-            rollVY = (rollVY + tiltY * accel) * damping;
-
-            rollX += rollVX * dtNorm;
-            rollY += rollVY * dtNorm;
-
-            const padX = width * 0.08;
-            const padY = height * 0.08;
-            if (rollX < padX) {
-                rollX = padX;
-                rollVX *= -0.35;
-            } else if (rollX > width - padX) {
-                rollX = width - padX;
-                rollVX *= -0.35;
-            }
-            if (rollY < padY) {
-                rollY = padY;
-                rollVY *= -0.35;
-            } else if (rollY > height - padY) {
-                rollY = height - padY;
-                rollVY *= -0.35;
-            }
-
-            ambientX = rollX;
-            ambientY = rollY;
-        } else if (useAmbient) {
-            ambientX = width * (0.5 + Math.sin(t * 1.1) * 0.34);
-            ambientY = height * (0.5 + Math.cos(t * 0.85) * 0.3);
-        }
+        const ambientX = useAmbient ? width * (0.5 + Math.sin(t * 1.1) * 0.34) : -1000;
+        const ambientY = useAmbient ? height * (0.5 + Math.cos(t * 0.85) * 0.3) : -1000;
 
         // Viewport culling bounds (padded so displaced lines never pop at edges)
         const minX = -160;
@@ -457,7 +354,7 @@ document.addEventListener('DOMContentLoaded', () => {
                         }
                     }
 
-                    if (useGyro || useAmbient) {
+                    if (useAmbient) {
                         const adx = x - ambientX;
                         if (adx > -ambientRadius && adx < ambientRadius) {
                             const ady = y - ambientY;
@@ -504,8 +401,7 @@ document.addEventListener('DOMContentLoaded', () => {
             return;
         }
 
-        const gyroMoving = gyroActive && (Math.abs(rollVX) > 0.15 || Math.abs(rollVY) > 0.15 || tiltX !== 0 || tiltY !== 0);
-        const isActive = pointerActive || pointerWeight > 0.005 || idleDisturbances.length > 0 || gyroMoving;
+        const isActive = pointerActive || pointerWeight > 0.005 || idleDisturbances.length > 0;
         const minInterval = isActive ? ACTIVE_FRAME_MS : IDLE_FRAME_MS;
 
         if (!lastRenderTime || (time - lastRenderTime) >= minInterval) {
