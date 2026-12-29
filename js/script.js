@@ -24,9 +24,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const BG_COLOR = '#0a0a0a';
     const LINE_COLOR = '#202020';
-    const SPACING_X = 56;
-    const SPACING_Y = 42;
-    const SMALL_RADIUS = 85;
+    const SPACING_X = 28;
+    const SPACING_Y = 40;
+    const SMALL_RADIUS = 100;
     const SMALL_RADIUS_SQ = SMALL_RADIUS * SMALL_RADIUS;
     const INV_SMALL_RADIUS_SQ = 1 / SMALL_RADIUS_SQ;
     const REPULSION_FORCE = 65;
@@ -281,7 +281,9 @@ document.addEventListener('DOMContentLoaded', () => {
             const sinI2 = Math.sin(phase2);
             const cosI2 = Math.cos(phase2);
 
-            let drawing = false;
+            let segCount = 0;
+            let prevX = 0;
+            let prevY = 0;
 
             for (let j = 0; j < pointsCount; j++) {
                 const oy = baseY
@@ -293,7 +295,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
                 // Skip off-screen vertices to avoid wasted math and stroking
                 if (x < minX || x > maxX || y < minY || y > maxY) {
-                    drawing = false;
+                    if (segCount > 1) {
+                        ctx.lineTo(prevX, prevY);
+                    }
+                    segCount = 0;
                     continue;
                 }
 
@@ -357,12 +362,18 @@ document.addEventListener('DOMContentLoaded', () => {
                     y += totalDY;
                 }
 
-                if (!drawing) {
+                if (segCount === 0) {
                     ctx.moveTo(x, y);
-                    drawing = true;
                 } else {
-                    ctx.lineTo(x, y);
+                    ctx.quadraticCurveTo(prevX, prevY, (prevX + x) * 0.5, (prevY + y) * 0.5);
                 }
+                prevX = x;
+                prevY = y;
+                segCount++;
+            }
+
+            if (segCount > 1) {
+                ctx.lineTo(prevX, prevY);
             }
         }
 
