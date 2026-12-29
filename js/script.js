@@ -267,24 +267,9 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
-    if (!prefersReducedMotion) {
+    if (!prefersReducedMotion && !isTouchOnly) {
         document.addEventListener('mousemove', (e) => handleMove(e.clientX, e.clientY), { passive: true });
         document.addEventListener('mouseleave', handleEnd, { passive: true });
-
-        document.addEventListener('touchstart', (e) => {
-            if (e.touches.length > 0) {
-                handleMove(e.touches[0].clientX, e.touches[0].clientY);
-            }
-        }, { passive: true });
-
-        document.addEventListener('touchmove', (e) => {
-            if (e.touches.length > 0) {
-                handleMove(e.touches[0].clientX, e.touches[0].clientY);
-            }
-        }, { passive: true });
-
-        document.addEventListener('touchend', handleEnd, { passive: true });
-        document.addEventListener('touchcancel', handleEnd, { passive: true });
     }
 
     function renderFrame(time, dtNorm) {
