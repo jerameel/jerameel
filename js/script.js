@@ -1,6 +1,10 @@
 document.addEventListener('DOMContentLoaded', () => {
     // Fade in body once fonts are ready, with a fallback timeout for slow connections
-    const revealBody = () => document.body.classList.add('loaded');
+    const revealBody = () => {
+        if (document.body.classList.contains('loaded')) return;
+        document.body.classList.add('loaded');
+        setTimeout(() => document.body.classList.add('settled'), 950);
+    };
     const revealTimer = setTimeout(revealBody, 400);
     if (document.fonts && document.fonts.ready) {
         document.fonts.ready.then(() => {
@@ -19,7 +23,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!ctx) return;
 
     const BG_COLOR = '#0a0a0a';
-    const LINE_COLOR = '#161616'; // Equivalent to #222222 at 0.5 opacity over #0a0a0a, avoiding full-screen alpha compositing
+    const LINE_COLOR = '#202020'; // Subtle, clearly visible topographic lines over #0a0a0a without alpha compositing
     const MAX_DPR = 1.5;
     const SPACING_X = 40;
     const SPACING_Y = 40;
