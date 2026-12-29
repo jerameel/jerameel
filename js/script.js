@@ -26,10 +26,10 @@ document.addEventListener('DOMContentLoaded', () => {
     const LINE_COLOR = '#202020';
     const SPACING_X = 56;
     const SPACING_Y = 42;
-    const SMALL_RADIUS = 120;
+    const SMALL_RADIUS = 85;
     const SMALL_RADIUS_SQ = SMALL_RADIUS * SMALL_RADIUS;
     const INV_SMALL_RADIUS_SQ = 1 / SMALL_RADIUS_SQ;
-    const REPULSION_FORCE = 100;
+    const REPULSION_FORCE = 65;
     const SMALL_FORCE_SCALE = (REPULSION_FORCE * 0.4) / 25;
     const MAX_IDLE_DISTURBANCES = 2;
     const IDLE_DELAY_MS = 90;
@@ -204,8 +204,8 @@ document.addEventListener('DOMContentLoaded', () => {
         for (let i = idleDisturbances.length - 1; i >= 0; i--) {
             const d = idleDisturbances[i];
             if (d.growing) {
-                d.radius += (360 - d.radius) * growAlpha;
-                d.force += (REPULSION_FORCE * 1.4 - d.force) * growAlpha;
+                d.radius += (175 - d.radius) * growAlpha;
+                d.force += (REPULSION_FORCE * 1.1 - d.force) * growAlpha;
             } else {
                 d.radius += (0 - d.radius) * shrinkAlpha;
                 d.force += (0 - d.force) * shrinkAlpha;
