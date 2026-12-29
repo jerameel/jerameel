@@ -163,9 +163,8 @@ document.addEventListener('DOMContentLoaded', () => {
     let lastMoveTime = 0;
     let idleSpawned = false;
 
-    // Mobile gyro rolling state (marble physics driven by phone tilt)
+    // Mobile gyro rolling state (marble physics driven by phone tilt, only where no permission prompt is needed)
     let gyroActive = false;
-    let gyroPermissionRequested = false;
     let baseBeta = null;
     let baseGamma = null;
     let tiltX = 0;
@@ -214,33 +213,14 @@ document.addEventListener('DOMContentLoaded', () => {
         gyroActive = true;
     }
 
-    function enableGyro() {
-        if (!isTouchOnly || prefersReducedMotion || typeof DeviceOrientationEvent === 'undefined') return;
-        if (typeof DeviceOrientationEvent.requestPermission === 'function') {
-            if (gyroPermissionRequested) return;
-            gyroPermissionRequested = true;
-            DeviceOrientationEvent.requestPermission()
-                .then((state) => {
-                    if (state === 'granted') {
-                        window.addEventListener('deviceorientation', handleDeviceOrientation, { passive: true });
-                    }
-                })
-                .catch(() => {
-                    // Stay on ambient drifting ripple if permission is denied or unavailable
-                });
-        } else {
-            window.addEventListener('deviceorientation', handleDeviceOrientation, { passive: true });
-        }
-    }
-
-    if (isTouchOnly && !prefersReducedMotion && typeof DeviceOrientationEvent !== 'undefined') {
-        if (typeof DeviceOrientationEvent.requestPermission === 'function') {
-            // iOS 13+ requires a user gesture to grant motion sensor access
-            document.addEventListener('touchend', enableGyro, { once: true, passive: true });
-            document.addEventListener('click', enableGyro, { once: true, passive: true });
-        } else {
-            enableGyro();
-        }
+    // Only attach gyro when no permission prompt is required (skips iOS Safari; iOS uses ambient drift silently)
+    if (
+        isTouchOnly &&
+        !prefersReducedMotion &&
+        typeof DeviceOrientationEvent !== 'undefined' &&
+        typeof DeviceOrientationEvent.requestPermission !== 'function'
+    ) {
+        window.addEventListener('deviceorientation', handleDeviceOrientation, { passive: true });
     }
 
     const idleDisturbances = [];
